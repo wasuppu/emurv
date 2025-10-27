@@ -27,15 +27,20 @@ func (m *Machine) loadProgram(prog string) {
 
 func (m *Machine) step() ExitReason {
 	for {
+		m.state.exitReason = None
 		m.state.execBlockInterp()
+		assert(m.state.exitReason != None, "mm.state.exitReason != None")
 
 		if m.state.exitReason == IndirectBranch ||
 			m.state.exitReason == DirectBranch {
+			m.state.pc = m.state.reenterPc
 			continue
 		}
 
 		break
+
 	}
+	m.state.pc = m.state.reenterPc
 	assert(m.state.exitReason == Ecall, "m.state.exitReason == Ecall")
 	return Ecall
 }
