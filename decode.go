@@ -505,7 +505,6 @@ func (i *Insn) decode(data uint32) {
 	switch quadrant {
 	case 0x0:
 		copcode := COPCODE(data)
-
 		switch copcode {
 		case 0x0: /* C.ADDI4SPN */
 			*i = insnCIWTypeRead(data)
@@ -740,6 +739,7 @@ func (i *Insn) decode(data uint32) {
 		}
 	case 0x3:
 		opcode := OPCODE(data)
+
 		switch opcode {
 		case 0x0:
 			funct3 := FUNCT3(data)

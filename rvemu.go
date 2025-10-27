@@ -23,11 +23,15 @@ func main() {
 
 	machine := &Machine{}
 	machine.loadProgram(os.Args[1])
-	for range NumInsns {
-		funcs = append(funcs, funcEmpty)
-	}
+	machine.setup(os.Args[1:])
+
 	for {
 		reason := machine.step()
 		assert(reason == Ecall, "reason == Ecall")
+
+		syscall := machine.state.gpRegs[a7]
+		// fatal(fmt.Sprintln(syscall))
+		ret := machine.doSyscall(syscall)
+		machine.state.gpRegs[a0] = ret
 	}
 }

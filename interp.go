@@ -10,12 +10,15 @@ var funcEmpty = func(*State, *Insn) {}
 func func1[T int8 | int16 | int32 | int64 |
 	uint8 | uint16 | uint32 | uint64](state *State, insn *Insn) {
 	addr := state.gpRegs[insn.rs1] + uint64(insn.imm)
+
 	state.gpRegs[insn.rd] = uint64(*(*T)(unsafe.Pointer(uintptr(TO_HOST(addr)))))
 }
 
 var funcLb = func1[int8]
 var funcLh = func1[int16]
+
 var funcLw = func1[int32]
+
 var funcLd = func1[int64]
 var funcLbu = func1[uint8]
 var funcLhu = func1[uint16]
@@ -112,17 +115,33 @@ func funcAuipc(state *State, insn *Insn) {
 	state.gpRegs[insn.rd] = val
 }
 
-func func2[T uint8 | uint16 | uint32 | uint64](state *State, insn *Insn) {
+func funcSb(state *State, insn *Insn) {
 	rs1 := state.gpRegs[insn.rs1]
 	rs2 := state.gpRegs[insn.rs2]
 
-	*(*T)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = T(rs2)
+	*(*uint8)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = uint8(rs2)
 }
 
-var funcSb = func2[uint8]
-var funcSh = func2[uint16]
-var funcSw = func2[uint32]
-var funcSd = func2[uint64]
+func funcSh(state *State, insn *Insn) {
+	rs1 := state.gpRegs[insn.rs1]
+	rs2 := state.gpRegs[insn.rs2]
+
+	*(*uint16)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = uint16(rs2)
+}
+
+func funcSw(state *State, insn *Insn) {
+	rs1 := state.gpRegs[insn.rs1]
+	rs2 := state.gpRegs[insn.rs2]
+
+	*(*uint32)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = uint32(rs2)
+}
+
+func funcSd(state *State, insn *Insn) {
+	rs1 := state.gpRegs[insn.rs1]
+	rs2 := state.gpRegs[insn.rs2]
+
+	*(*uint64)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = rs2
+}
 
 func funcAdd(state *State, insn *Insn) {
 	rs1 := state.gpRegs[insn.rs1]
@@ -320,7 +339,7 @@ func funcDiv(state *State, insn *Insn) {
 	rd := uint64(0)
 	if rs2 == 0 {
 		rd = math.MaxUint64
-	} else if rs1 == 1<<63 && rs2 == math.MaxUint64 { // uint64(math.MinInt64)
+	} else if rs1 == 1<<63 && rs2 == math.MaxUint64 {
 		rd = 1 << 63
 	} else {
 		rd = uint64(int64(rs1) / int64(rs2))
@@ -377,7 +396,6 @@ func funcBne(state *State, insn *Insn) {
 	rs1 := state.gpRegs[insn.rs1]
 	rs2 := state.gpRegs[insn.rs2]
 	targetAddr := state.pc + uint64(insn.imm)
-
 	if rs1 != rs2 {
 		state.pc = targetAddr
 		state.reenterPc = targetAddr
@@ -488,7 +506,7 @@ var funcCsrrci = func3
 
 func funcFlw(state *State, insn *Insn) {
 	addr := state.gpRegs[insn.rs1] + uint64(insn.imm)
-	*state.fpRegs[insn.rd].V() = uint64(*(*uint32)(unsafe.Pointer(uintptr(TO_HOST(addr))))) | uint64(0xFFFFFFFF00000000) //  (uint64(0xFFFFFFFFFFFFFFFF) << 32)
+	*state.fpRegs[insn.rd].V() = uint64(*(*uint32)(unsafe.Pointer(uintptr(TO_HOST(addr))))) | uint64(0xFFFFFFFF00000000)
 }
 
 func funcFld(state *State, insn *Insn) {
@@ -496,8 +514,19 @@ func funcFld(state *State, insn *Insn) {
 	*state.fpRegs[insn.rd].V() = *(*uint64)(unsafe.Pointer(uintptr(TO_HOST(addr))))
 }
 
-var funcFsw = func2[uint32]
-var funcFsd = func2[uint64]
+func funcFsw(state *State, insn *Insn) {
+	rs1 := state.gpRegs[insn.rs1]
+	rs2 := state.gpRegs[insn.rs2]
+
+	*(*uint32)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = uint32(rs2)
+}
+
+func funcFsd(state *State, insn *Insn) {
+	rs1 := state.gpRegs[insn.rs1]
+	rs2 := state.gpRegs[insn.rs2]
+
+	*(*uint64)(unsafe.Pointer(uintptr(TO_HOST(rs1 + uint64(insn.imm))))) = uint64(rs2)
+}
 
 func funcFmaddS(state *State, insn *Insn) {
 	rs1 := float32(state.gpRegs[insn.rs1])
