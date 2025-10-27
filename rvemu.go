@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"unsafe"
 )
 
 type State struct {
@@ -36,7 +37,10 @@ func main() {
 		return
 	}
 
-	machine := Machine{}
+	machine := &Machine{}
 	machine.loadProgram(os.Args[1])
 	fmt.Printf("entry: %x\n", machine.mmu.entry)
+	fmt.Printf("host entry: %x\n", TO_HOST(machine.mmu.entry))
+	fmt.Printf("host alloc: %x\n", machine.mmu.hostAlloc)
+	fmt.Printf("machine address: %p\n", unsafe.Pointer(machine))
 }

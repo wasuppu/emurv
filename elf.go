@@ -4,7 +4,13 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log"
 	"os"
+	"syscall"
+)
+
+const (
+	GUEST_MEMORY_OFFSET = 0x088800000000
 )
 
 const (
@@ -27,6 +33,14 @@ const (
 	ELFDATA2LSB = 1 /* 2's complement, little endian */
 	ELFDATA2MSB = 2 /* 2's complement, big endian */
 	ELFDATANUM  = 3
+
+	/* Legal values for p_type (segment type).  */
+	PT_LOAD = 1 /* Loadable program segment */
+
+	/* Legal values for p_flags (segment flags).  */
+	PF_X = (1 << 0) /* Segment is executable */
+	PF_W = (1 << 1) /* Segment is writable */
+	PF_R = (1 << 2) /* Segment is readable */
 )
 
 var ei_data = map[uint8]string{
@@ -53,9 +67,22 @@ type Elf64Ehdr struct {
 	E_shstrndx  uint16           /* Section name string table index */
 }
 
+/* Program segment header (Phdr) */
+type Elf64Phdr struct {
+	P_type   uint32 /* Segment type */
+	P_flags  uint32 /* Segment flags */
+	P_offset uint64 /* Segment file offset */
+	P_vaddr  uint64 /* Segment virtual address */
+	P_paddr  uint64 /* Segment physical address */
+	P_filesz uint64 /* Segment size in file */
+	P_memsz  uint64 /* Segment size in memory */
+	P_align  uint64 /* Segment alignment */
+}
+
 type ElfParser struct {
 	file  *os.File
 	ehdr  *Elf64Ehdr
+	phdrs []*Elf64Phdr
 	order binary.ByteOrder
 }
 
@@ -99,6 +126,75 @@ func (p *ElfParser) GetEhdr() *Elf64Ehdr {
 	return header
 }
 
+func (p *ElfParser) GetPhdrs(mmu *Mmu) []*Elf64Phdr {
+	if len(p.phdrs) != 0 {
+		return p.phdrs
+	}
+
+	for i := int64(0); i < int64(p.ehdr.E_phnum); i++ {
+		phdr := new(Elf64Phdr)
+		pos := int64(p.ehdr.E_phoff) + int64(p.ehdr.E_phentsize)*i
+		read(p.order, p.file, pos, phdr)
+		if phdr.P_type == PT_LOAD {
+			err := phdr.GetSegment(p.file.Fd(), mmu)
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
+		p.phdrs = append(p.phdrs, phdr)
+	}
+
+	return p.phdrs
+}
+
+func (phdr *Elf64Phdr) GetSegment(fd uintptr, mmu *Mmu) error {
+	pageSize := uint64(os.Getpagesize())
+	offset := phdr.P_offset
+	vaddr := TO_HOST(phdr.P_vaddr)
+	alignedAddr := ROUNDDOWN(vaddr, pageSize)
+	filesz := phdr.P_filesz + (vaddr - alignedAddr)
+	memsz := phdr.P_memsz + (vaddr - alignedAddr)
+	prot := flagsToMmapProt(phdr.P_flags)
+	addr, _, _ := syscall.Syscall6(
+		syscall.SYS_MMAP,
+		uintptr(alignedAddr),
+		uintptr(filesz),
+		uintptr(prot),
+		uintptr(syscall.MAP_PRIVATE|syscall.MAP_FIXED),
+		uintptr(fd),
+		uintptr(ROUNDDOWN(offset, pageSize)),
+	)
+
+	if uint64(addr) != alignedAddr {
+		return fmt.Errorf("mmap mapped at unexpected address: 0x%x", addr)
+	}
+
+	// .bss section
+	remainingBss := ROUNDUP(memsz, pageSize) - ROUNDUP(filesz, pageSize)
+	if remainingBss > 0 {
+		fd := -1
+		addr, _, _ := syscall.Syscall6(
+			syscall.SYS_MMAP,
+			uintptr(alignedAddr+ROUNDUP(filesz, pageSize)),
+			uintptr(remainingBss),
+			uintptr(prot),
+			uintptr(syscall.MAP_ANONYMOUS|syscall.MAP_PRIVATE|syscall.MAP_FIXED),
+			uintptr(fd),
+			uintptr(ROUNDDOWN(offset, uint64(pageSize))),
+		)
+
+		if uint64(addr) != alignedAddr+ROUNDUP(filesz, pageSize) {
+			return fmt.Errorf("mmap mapped at unexpected address: 0x%x", addr)
+		}
+	}
+
+	mmu.hostAlloc = max(mmu.hostAlloc, alignedAddr+ROUNDUP(memsz, pageSize))
+	mmu.alloc = TO_GUEST(mmu.hostAlloc)
+	mmu.base = mmu.alloc
+
+	return nil
+}
+
 func read[T any](order binary.ByteOrder, file *os.File, pos int64, obj *T) *T {
 	_, err := file.Seek(pos, io.SeekStart)
 	if err != nil {
@@ -110,3 +206,21 @@ func read[T any](order binary.ByteOrder, file *os.File, pos int64, obj *T) *T {
 	}
 	return obj
 }
+
+func flagsToMmapProt(flags uint32) int {
+	prot := 0
+	if flags&PF_R != 0 {
+		prot |= syscall.PROT_READ
+	}
+	if flags&PF_W != 0 {
+		prot |= syscall.PROT_WRITE
+	}
+	if flags&PF_X != 0 {
+		prot |= syscall.PROT_EXEC
+	}
+	return prot
+}
+func TO_HOST[T uint64](addr T) T   { return addr + GUEST_MEMORY_OFFSET }
+func TO_GUEST[T uint64](addr T) T  { return addr - GUEST_MEMORY_OFFSET }
+func ROUNDDOWN[T uint64](x, k T) T { return ((x) & -(k)) }
+func ROUNDUP[T uint64](x, k T) T   { return (((x) + (k) - 1) & -(k)) }
