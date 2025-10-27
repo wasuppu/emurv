@@ -29,16 +29,13 @@ func (m *Machine) step() ExitReason {
 	for {
 		m.state.execBlockInterp()
 
-		switch m.state.exitReason {
-		case IndirectBranch:
+		if m.state.exitReason == IndirectBranch ||
+			m.state.exitReason == DirectBranch {
 			continue
-		case DirectBranch:
-			continue
-		case Ecall:
-			return Ecall
-		default:
-			fatal("unreachable")
 		}
-	}
 
+		break
+	}
+	assert(m.state.exitReason == Ecall, "m.state.exitReason == Ecall")
+	return Ecall
 }

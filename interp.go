@@ -1,5 +1,11 @@
 package main
 
+import (
+	"unsafe"
+)
+
+var funcEmpty = func(*State, *Insn) {}
+
 var funcs = []func(*State, *Insn){}
 
 type ExitReason int
@@ -21,7 +27,7 @@ type State struct {
 func (s *State) execBlockInterp() {
 	var insn Insn
 	for {
-		data := uint32(TO_HOST(s.pc))
+		data := *(*uint32)(unsafe.Pointer(uintptr(TO_HOST(s.pc))))
 		insn.decode(data)
 
 		funcs[insn.typ](s, &insn)

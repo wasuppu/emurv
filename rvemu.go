@@ -10,6 +10,12 @@ func fatal(msg string, args ...any) {
 	os.Exit(1)
 }
 
+func assert(cond bool, msg string) {
+	if !cond {
+		panic(fmt.Sprintf("Assertion `%s` failed", msg))
+	}
+}
+
 func main() {
 	if len(os.Args) < 1 {
 		return
@@ -17,7 +23,11 @@ func main() {
 
 	machine := &Machine{}
 	machine.loadProgram(os.Args[1])
-
-	reason := machine.step()
-	fmt.Println(reason)
+	for range NumInsns {
+		funcs = append(funcs, funcEmpty)
+	}
+	for {
+		reason := machine.step()
+		assert(reason == Ecall, "reason == Ecall")
+	}
 }
